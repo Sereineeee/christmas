@@ -582,7 +582,7 @@ a { color: inherit; }
   <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 17.5V6.2l10-2.2v11.2"/><path d="M9 6.2l10-2.2v3L9 9.2z"/><circle cx="6.5" cy="17.5" r="2.6"/><circle cx="16.5" cy="15.2" r="2.6"/><path d="M9 6.2v11.3M19 4v11.2" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
   <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 </button>
-<audio id="bgm" loop preload="none"></audio>
+<audio id="bgm" loop preload="auto"></audio>
 <div class="toast-box"><div id="toast" role="status" aria-live="polite"></div></div>
 
 <script>
@@ -1308,144 +1308,19 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
 })();
 </script>
 <script>
-/* Background music: a warm, low felt-piano arrangement of "Silent Night" (Gruber, 1818, public domain),
-   rendered in the browser, then looped through an <audio> element. */
+/* Background music: a warm, gentle piano arrangement of "Silent Night" (Gruber, 1818, public domain),
+   recorded once into bgm.mp3 so every phone plays exactly the same sound. */
 (() => {
   const btn = document.getElementById("musicBtn");
   const audio = document.getElementById("bgm");
-  if (!btn || !audio || !(window.OfflineAudioContext || window.webkitOfflineAudioContext)) { if (btn) btn.hidden = true; return; }
+  if (!btn || !audio) return;
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* older browsers */ }
+  audio.src = "bgm.mp3";
+  audio.loop = true;
+  audio.volume = 0.85;
   const getPref = () => { try { return localStorage.getItem("xmasMusic"); } catch (e) { return null; } };
   const setPref = (v) => { try { localStorage.setItem("xmasMusic", v); } catch (e) { /* private mode */ } };
-
-  const EIGHTH = 0.5;
-  const MEL = [
-    [67,3],[69,1],[67,2],[64,6], [67,3],[69,1],[67,2],[64,6],
-    [74,4],[74,2],[71,6], [72,4],[72,2],[67,6],
-    [69,4],[69,2],[72,3],[71,1],[69,2], [67,3],[69,1],[67,2],[64,6],
-    [69,4],[69,2],[72,3],[71,1],[69,2], [67,3],[69,1],[67,2],[64,6],
-    [74,4],[74,2],[77,3],[74,1],[71,2], [72,6],[76,6],
-    [72,3],[67,1],[64,2],[67,3],[65,1],[62,2], [60,12],
-  ];
-  const CH = { C: [48, 52, 55], G7: [43, 47, 50, 53], F: [41, 45, 48] };
-  const BARS = ["C","C","C","C","G7","G7","C","C","F","F","C","C","F","F","C","C","G7","G7","C","C","C","G7","C","C"];
-  const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
-
-  function impulse(ctx, secs) {
-    const len = Math.floor(ctx.sampleRate * secs), b = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
-    return b;
-  }
-
-  async function render() {
-    const SR = 22050, L = BARS.length * 6 * EIGHTH, TAIL = 3;
-    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const ctx = new OAC(2, Math.ceil((L + TAIL) * SR), SR);
-    const master = ctx.createGain(); master.gain.value = 0.34;
-    const warm = ctx.createBiquadFilter(); warm.type = "lowpass"; warm.frequency.value = 3600; warm.Q.value = 0.3;
-    const verb = ctx.createConvolver(); verb.buffer = impulse(ctx, 2.2);
-    const wet = ctx.createGain(); wet.gain.value = 0.4;
-    const dry = ctx.createGain(); dry.gain.value = 0.85;
-    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 95; hp.Q.value = 0.5;
-    master.connect(hp); hp.connect(warm); warm.connect(dry); warm.connect(verb); verb.connect(wet);
-    dry.connect(ctx.destination); wet.connect(ctx.destination);
-    const pan = (v) => { if (!ctx.createStereoPanner) return master; const p = ctx.createStereoPanner(); p.pan.value = v; p.connect(master); return p; };
-    const melBus = pan(0.12), arpBus = pan(-0.28), padBus = pan(0), bassBus = pan(0);
-    const padLp = ctx.createBiquadFilter(); padLp.type = "lowpass"; padLp.frequency.value = 900; padLp.connect(padBus);
-
-    function box(t, n, v, bus) {
-      const f = hz(n), out = ctx.createGain();
-      out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(v, t + 0.07); out.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
-      const felt = ctx.createBiquadFilter(); felt.type = "lowpass"; felt.frequency.value = 2000; felt.Q.value = 0.2;
-      out.connect(felt); felt.connect(bus);
-      [[1, 1, 3.2], [2, 0.16, 1.6], [3, 0.04, 0.8]].forEach(([m, a, d]) => {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.value = f * m; o.detune.value = (Math.random() - 0.5) * 6;
-        g.gain.setValueAtTime(a, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-        o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.05);
-      });
-    }
-    function pad(t, notes, dur) {
-      notes.forEach((n) => {
-        [["triangle", 0, 0.06], ["sawtooth", 6, 0.012]].forEach(([type, det, a]) => {
-          const o = ctx.createOscillator(), g = ctx.createGain();
-          o.type = type; o.frequency.value = hz(n + 12); o.detune.value = det;
-          g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(a, t + 1.3);
-          g.gain.setValueAtTime(a, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.4);
-          o.connect(g); g.connect(padLp); o.start(t); o.stop(t + dur + 1.5);
-        });
-      });
-    }
-    function bass(t, n) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = hz(n);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
-      o.connect(g); g.connect(bassBus); o.start(t); o.stop(t + 3.1);
-    }
-
-    const bar = 6 * EIGHTH;
-    BARS.forEach((name, i) => {
-      const t = i * bar, c = CH[name];
-      pad(t, c.slice(0, 3), bar);
-      bass(t, c[0]);
-      const r = c[0] + 12, fifth = c[2], third = c[1] + 12;
-      [r, fifth, third].forEach((n, k) => box(t + 0.02 + k * 0.14, n, 0.026, arpBus));
-      [fifth, third].forEach((n, k) => box(t + 3 * EIGHTH + 0.02 + k * 0.14, n, 0.018, arpBus));
-    });
-    let at = 0;
-    MEL.forEach(([n, len]) => { box(Math.max(0, at + (Math.random() - 0.5) * 0.012), n, 0.24, melBus); at += len * EIGHTH; });
-
-    const nb = ctx.createBuffer(2, Math.ceil((L + TAIL) * SR), SR);
-    for (let c = 0; c < 2; c++) {
-      const d = nb.getChannelData(c);
-      let hiss = 0;
-      for (let i = 0; i < d.length; i++) {
-        hiss = hiss * 0.96 + (Math.random() * 2 - 1) * 0.04;
-        d[i] = hiss * 0.05;
-        if (Math.random() < 0.00009) {
-          const amp = (0.05 + Math.random() * 0.2) * (Math.random() < 0.5 ? -1 : 1);
-          for (let k = 0; k < 24 && i + k < d.length; k++) d[i + k] += amp * Math.exp(-k / 4);
-        }
-      }
-    }
-    const crackle = ctx.createBufferSource(); crackle.buffer = nb;
-    const cf = ctx.createBiquadFilter(); cf.type = "bandpass"; cf.frequency.value = 2600; cf.Q.value = 0.6;
-    const cg = ctx.createGain(); cg.gain.value = 0.14;
-    crackle.connect(cf); cf.connect(cg); cg.connect(ctx.destination); crackle.start(0);
-
-    const buf = await new Promise((res, rej) => {
-      ctx.oncomplete = (e) => res(e.renderedBuffer);
-      const p = ctx.startRendering(); if (p && p.then) p.then(res, rej);
-    });
-    const n = Math.round(L * SR), tail = buf.length - n, chans = [buf.getChannelData(0), buf.getChannelData(1)];
-    for (const d of chans) for (let i = 0; i < tail; i++) d[i] += d[n + i];
-    let peak = 0;
-    for (const d of chans) for (let i = 0; i < n; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
-    const gain = peak > 0 ? 0.6 / peak : 1;
-    for (const d of chans) for (let i = 0; i < n; i++) d[i] *= gain;
-    return wav(chans, n, SR);
-  }
-
-  function wav(chans, n, sr) {
-    const out = new DataView(new ArrayBuffer(44 + n * 4));
-    const str = (o, t) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
-    str(0, "RIFF"); out.setUint32(4, 36 + n * 4, true); str(8, "WAVE"); str(12, "fmt ");
-    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true); out.setUint32(24, sr, true);
-    out.setUint32(28, sr * 4, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * 4, true);
-    let o = 44;
-    for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) {
-      const v = Math.max(-1, Math.min(1, chans[c][i]));
-      out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2;
-    }
-    return new Blob([out], { type: "audio/wav" });
-  }
-
-  const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-  let job = null, want = false, unlocked = false;
-  function prepare() {
-    if (!job) job = render().then((blob) => { audio.src = URL.createObjectURL(blob); audio.load(); }).catch(() => { btn.hidden = true; });
-    return job;
-  }
+  let want = false;
   function ui() {
     const on = want && !audio.paused;
     btn.classList.toggle("on", on);
@@ -1454,16 +1329,13 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
     btn.setAttribute("aria-label", on ? "暫停背景音樂" : "播放背景音樂");
   }
   function play() {
-    want = true; btn.classList.remove("hint");
-    if (!unlocked && !audio.src) { audio.src = SILENT; audio.play().catch(() => {}); }
-    unlocked = true;
-    ui();
-    prepare().then(() => { if (want) audio.play().catch(() => { want = false; ui(); }).then(ui); });
+    want = true; btn.classList.remove("hint"); ui();
+    const p = audio.play();
+    if (p && p.catch) p.catch(() => { want = false; ui(); });
   }
   function stop() { want = false; audio.pause(); ui(); }
-  audio.addEventListener("playing", ui);
-  audio.addEventListener("pause", ui);
-
+  ["playing", "pause", "waiting", "canplay"].forEach((ev) => audio.addEventListener(ev, ui));
+  audio.addEventListener("error", () => { btn.hidden = true; });
   btn.addEventListener("click", () => {
     if (want) { stop(); setPref("off"); } else { setPref("on"); play(); }
   });
@@ -1479,8 +1351,6 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
     if (document.hidden) audio.pause();
     else if (want) audio.play().catch(() => {});
   });
-  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1200));
-  idle(() => prepare());
 })();
 </script>
 </body>
