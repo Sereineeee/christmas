@@ -1346,16 +1346,17 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
     const verb = ctx.createConvolver(); verb.buffer = impulse(ctx, 2.2);
     const wet = ctx.createGain(); wet.gain.value = 0.32;
     const dry = ctx.createGain(); dry.gain.value = 0.85;
-    master.connect(warm); warm.connect(dry); warm.connect(verb); verb.connect(wet);
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 95; hp.Q.value = 0.5;
+    master.connect(hp); hp.connect(warm); warm.connect(dry); warm.connect(verb); verb.connect(wet);
     dry.connect(ctx.destination); wet.connect(ctx.destination);
     const pan = (v) => { if (!ctx.createStereoPanner) return master; const p = ctx.createStereoPanner(); p.pan.value = v; p.connect(master); return p; };
     const melBus = pan(0.12), arpBus = pan(-0.28), padBus = pan(0), bassBus = pan(0);
-    const padLp = ctx.createBiquadFilter(); padLp.type = "lowpass"; padLp.frequency.value = 760; padLp.connect(padBus);
+    const padLp = ctx.createBiquadFilter(); padLp.type = "lowpass"; padLp.frequency.value = 900; padLp.connect(padBus);
 
     function box(t, n, v, bus) {
       const f = hz(n), out = ctx.createGain();
-      out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(v, t + 0.018); out.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
-      const felt = ctx.createBiquadFilter(); felt.type = "lowpass"; felt.frequency.value = 1900; felt.Q.value = 0.2;
+      out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(v, t + 0.035); out.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+      const felt = ctx.createBiquadFilter(); felt.type = "lowpass"; felt.frequency.value = 2300; felt.Q.value = 0.2;
       out.connect(felt); felt.connect(bus);
       [[1, 1, 3.2], [2, 0.16, 1.6], [3, 0.04, 0.8]].forEach(([m, a, d]) => {
         const o = ctx.createOscillator(), g = ctx.createGain();
@@ -1368,7 +1369,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
       notes.forEach((n) => {
         [["triangle", 0, 0.05], ["sawtooth", 6, 0.016]].forEach(([type, det, a]) => {
           const o = ctx.createOscillator(), g = ctx.createGain();
-          o.type = type; o.frequency.value = hz(n); o.detune.value = det;
+          o.type = type; o.frequency.value = hz(n + 12); o.detune.value = det;
           g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(a, t + 0.9);
           g.gain.setValueAtTime(a, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 1.4);
           o.connect(g); g.connect(padLp); o.start(t); o.stop(t + dur + 1.5);
@@ -1377,8 +1378,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
     }
     function bass(t, n) {
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = hz(n - 12);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 3);
+      o.frequency.value = hz(n);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + 3);
       o.connect(g); g.connect(bassBus); o.start(t); o.stop(t + 3.1);
     }
 
@@ -1387,8 +1388,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
       const t = i * bar, c = CH[name];
       pad(t, c.slice(0, 3), bar);
       bass(t, c[0]);
-      const r = c[0], fifth = c[2], third = c[1] + 12;
-      [r, fifth, third, fifth, third, fifth].forEach((n, k) => box(t + k * EIGHTH + 0.01, n, k === 0 ? 0.06 : 0.04, arpBus));
+      const r = c[0] + 12, fifth = c[2], third = c[1] + 12;
+      [r, fifth, third, fifth, third, fifth].forEach((n, k) => box(t + k * EIGHTH + 0.01, n, k === 0 ? 0.042 : 0.036, arpBus));
     });
     let at = 0;
     MEL.forEach(([n, len]) => { box(Math.max(0, at + (Math.random() - 0.5) * 0.012), n, 0.24, melBus); at += len * EIGHTH; });
@@ -1419,7 +1420,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("shee
     for (const d of chans) for (let i = 0; i < tail; i++) d[i] += d[n + i];
     let peak = 0;
     for (const d of chans) for (let i = 0; i < n; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
-    const gain = peak > 0 ? 0.82 / peak : 1;
+    const gain = peak > 0 ? 0.72 / peak : 1;
     for (const d of chans) for (let i = 0; i < n; i++) d[i] *= gain;
     return wav(chans, n, SR);
   }
